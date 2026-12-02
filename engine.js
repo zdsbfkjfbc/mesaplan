@@ -1,0 +1,27 @@
+export const catalog={arroz:[5000,25],feijão:[1000,8],frango:[1000,20],carne:[500,19],ovo:[600,12],batata:[1000,6],cenoura:[1000,6],tomate:[1000,8],cebola:[1000,5],macarrão:[500,5],lentilha:[500,9],abobrinha:[1000,7],repolho:[1000,5],creme:[200,4],queijo:[200,10],óleo:[900,8],alho:[100,4],sal:[1000,3],mandioca:[1000,8],sardinha:[125,6]};
+const raw=[
+["Frango acebolado",35,{frango:150,cebola:40,arroz:70,feijão:50},"Refogue a cebola e doure o frango até cozinhar completamente. Sirva com arroz e feijão."],
+["Omelete com legumes",20,{ovo:120,cenoura:60,tomate:60,arroz:70},"Bata os ovos, junte os legumes picados e cozinhe dos dois lados. Sirva com arroz."],
+["Carne moída com batatas",40,{carne:130,batata:180,cebola:40,arroz:60},"Refogue a carne e a cebola, acrescente batatas em cubos e água. Cozinhe até amaciar."],
+["Macarrão ao tomate",25,{macarrão:100,tomate:150,cebola:30,queijo:20},"Cozinhe a massa. Refogue tomate e cebola até formar molho. Finalize com queijo."],
+["Lentilha com arroz",40,{lentilha:80,arroz:70,cenoura:60,cebola:30},"Cozinhe a lentilha com cenoura e cebola. Sirva com arroz."],
+["Frango cremoso",35,{frango:150,creme:60,arroz:70,tomate:50},"Doure o frango, acrescente tomate e cozinhe. Junte creme e sirva com arroz."],
+["Sardinha com batatas",30,{sardinha:125,batata:200,tomate:70,cebola:30},"Cozinhe as batatas e refogue com tomate, cebola e sardinha."],
+["Abobrinha recheada",40,{abobrinha:250,carne:100,queijo:30,arroz:60},"Retire parte do miolo, recheie com carne previamente cozida e queijo. Asse até amaciar."],
+["Feijão com ovos",45,{feijão:80,ovo:100,arroz:70,cebola:30},"Cozinhe o feijão até ficar macio, prepare os ovos e sirva com arroz."],
+["Frango com mandioca",50,{frango:150,mandioca:200,cebola:40},"Cozinhe a mandioca até amaciar. Refogue o frango e cozinhe completamente com cebola."],
+["Macarrão com sardinha",25,{macarrão:100,sardinha:125,tomate:100},"Cozinhe a massa e misture com sardinha e molho de tomate refogado."],
+["Repolho com carne",30,{repolho:180,carne:120,arroz:70},"Refogue a carne até cozinhar, acrescente repolho fatiado e sirva com arroz."],
+["Batata gratinada",45,{batata:250,creme:60,queijo:40,ovo:60},"Cozinhe batatas, cubra com creme, ovo batido e queijo. Asse até firmar."],
+["Arroz com frango e cenoura",35,{arroz:90,frango:130,cenoura:80},"Doure o frango, junte cenoura, arroz e água. Cozinhe até tudo ficar pronto."],
+["Ensopado de lentilha",45,{lentilha:90,batata:150,tomate:80,cebola:40},"Cozinhe todos os ingredientes em água até a lentilha e a batata amaciarem."],
+["Ovos ao molho",25,{ovo:120,tomate:180,cebola:40,arroz:70},"Refogue tomate e cebola, quebre os ovos no molho e cozinhe até firmarem."],
+["Macarrão à bolonhesa",35,{macarrão:100,carne:120,tomate:150},"Cozinhe a massa e sirva com molho de carne bem cozida e tomate."],
+["Frango com repolho",30,{frango:150,repolho:180,arroz:70},"Doure o frango até cozinhar, refogue o repolho e sirva com arroz."],
+["Arroz com legumes e ovo",25,{arroz:90,ovo:100,cenoura:70,abobrinha:80},"Cozinhe arroz, refogue legumes e misture com ovos mexidos."],
+["Escondidinho de mandioca",55,{mandioca:250,carne:130,queijo:30},"Faça purê de mandioca, recheie com carne cozida e gratine com queijo."]
+];
+export const recipes=raw.map(([name,time,items,method],id)=>({id,name,time,items:{...items,óleo:8,alho:3,sal:2},method}));
+export function calculate(plan,people,stock,prices){const totals={};for(const id of plan)for(const [k,q] of Object.entries(recipes[id].items))totals[k]=(totals[k]||0)+q*people;return Object.entries(totals).map(([name,qty])=>{const [pack,base]=catalog[name];const need=Math.max(0,qty-(stock[name]||0));const packs=Math.ceil(need/pack);return {name,qty,need,packs,pack,cents:packs*Math.round((prices[name]??base)*100)}})}
+export const cost=(...args)=>calculate(...args).reduce((s,r)=>s+r.cents,0);
+export function generate(config,stock,prices){const excluded=config.exclude.toLowerCase().split(",").map(x=>x.trim()).filter(Boolean);const allowed=recipes.filter(r=>r.time<=config.time&&!Object.keys(r.items).some(k=>excluded.includes(k)));if(!allowed.length)return null;let beam=[{ids:[],score:0}];for(let i=0;i<config.days*config.meals;i++){const next=[];for(const b of beam)for(const r of allowed){const ids=[...b.ids,r.id];const cents=cost(ids,config.people,stock,prices);const repeats=b.ids.filter(x=>x===r.id).length;next.push({ids,score:b.score*.15+cents+repeats*600+(b.ids.at(-1)===r.id?1200:0)})}beam=next.sort((a,b)=>a.score-b.score).slice(0,35)}const feasible=beam.filter(b=>cost(b.ids,config.people,stock,prices)<=config.budget*100);return {ids:(feasible[0]||beam.sort((a,b)=>cost(a.ids,config.people,stock,prices)-cost(b.ids,config.people,stock,prices))[0]).ids,allowed:allowed.map(r=>r.id)}}
