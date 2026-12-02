@@ -110,7 +110,9 @@ button:disabled { opacity: .55; cursor: default; }
 .welcome .intro { display: grid; gap: 16px; justify-items: start; }
 .welcome .markets { display: flex; flex-wrap: wrap; gap: 8px; }
 .welcome h2 { font-size: 1.35rem; }
-.example h2 { margin: 0 0 12px; }
+.example h2 { margin: 12px 0; }
+.example-photo { display: block; width: 100%; height: auto; border-radius: 6px; }
+.recipe-photo { display: block; width: 100%; height: auto; max-height: 240px; object-fit: cover; border-radius: 6px; margin-bottom: 12px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .toolbar button[aria-pressed=true] { background: var(--accent-soft); }
 .recipe .recipe-title { text-align: left; min-height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font: 1.75rem/1.1 var(--display); }
@@ -133,6 +135,12 @@ dialog ul { padding-left: 20px; }
   #summary { margin-bottom: 12px; }
   #summary .muted, #summary .warning { font-size: .875rem; }
 }
+#budget-range { padding-inline: 0; accent-color: var(--accent); }
+#generation-status { margin-block: 12px; }
+.nutrition { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-block: 12px; padding-block: 10px; }
+.nutrition dt { color: var(--muted); font-size: .69rem; overflow-wrap: anywhere; }
+.nutrition dd { margin: 0; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+#recipe-dialog h3 { margin-top: 16px; }
   </style>
 </head>
 <body>
@@ -150,6 +158,7 @@ dialog ul { padding-left: 20px; }
         <div id="market-shortcuts" class="markets"></div>
       </div>
       <aside class="notebook example" aria-labelledby="example-title">
+        <img class="example-photo" src="frango-acebolado.webp" width="760" height="507" alt="Frango acebolado, arroz e feijão em um prato de cerâmica">
         <h2 id="example-title">Exemplo de cardápio</h2>
         <div class="preview-row"><span>Dia 1</span><strong>Frango acebolado</strong></div>
         <div class="preview-row"><span>Dia 2</span><strong>Macarrão ao tomate</strong></div>
@@ -164,6 +173,7 @@ dialog ul { padding-left: 20px; }
         <p id="hint" class="muted"></p>
         <form id="quiz-form">
           <div id="fields"></div>
+          <p id="generation-status" role="status" class="muted" hidden></p>
           <p id="error" role="alert" hidden></p>
           <div class="quiz-actions">
             <button type="button" id="back" class="quiet">← Voltar</button>

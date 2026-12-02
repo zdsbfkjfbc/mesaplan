@@ -23,7 +23,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir dist
-          cp index.html app.js engine.js manifest.json icon.svg sw.js dist/
+          cp index.html app.js engine.js manifest.json icon.svg frango-acebolado.webp sw.js dist/
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

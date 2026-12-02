@@ -22,6 +22,46 @@ const raw=[
 ["Escondidinho de mandioca",55,{mandioca:250,carne:130,queijo:30},"Faça purê de mandioca, recheie com carne cozida e gratine com queijo."]
 ];
 export const recipes=raw.map(([name,time,items,method],id)=>({id,name,time,items:{...items,óleo:8,alho:3,sal:2},method}));
+// TACO 4ª ed., tabela 1. Energia, proteína, carboidrato e gordura por 100 g.
+const composition = {
+  arroz: [358, 7.2, 78.8, 0.3], feijão: [329, 20, 61.2, 1.3],
+  frango: [119, 21.5, 0, 3], carne: [137, 19.4, 0, 5.9], ovo: [143, 13, 1.6, 8.9],
+  batata: [64, 1.8, 14.7, 0], cenoura: [34, 1.3, 7.7, 0.2],
+  tomate: [15, 1.1, 3.1, 0.2], cebola: [39, 1.7, 8.9, 0.1],
+  macarrão: [371, 10, 77.9, 1.3], lentilha: [339, 23.2, 62, 0.8],
+  abobrinha: [19, 1.1, 4.3, 0.1], repolho: [17, 0.9, 3.9, 0.1],
+  creme: [221, 1.5, 4.5, 22.5], queijo: [330, 22.6, 3, 25.2],
+  óleo: [884, 0, 0, 100], alho: [113, 7, 23.9, 0.2], sal: [0, 0, 0, 0],
+  mandioca: [151, 1.1, 36.2, 0.3], sardinha: [285, 15.9, 0, 24]
+};
+const brazilian = new Set([0, 2, 5, 8, 9, 13, 19]);
+const international = new Set([3, 10, 15, 16]);
+const advanced = new Set([7, 12, 19]);
+export function nutrients(recipe) {
+  const totals = [0, 0, 0, 0];
+  for (const [ingredient, grams] of Object.entries(recipe.items)) {
+    for (const [index, value] of composition[ingredient].entries()) totals[index] += value * grams / 100;
+  }
+  const [energy, protein, carbs, fat] = totals;
+  return {energy, protein, carbs, fat};
+}
+
+export const preferenceLabels = {
+  protein: [['any', 'Sem meta de proteína'], ['30', 'Pelo menos 30 g por porção'], ['40', 'Pelo menos 40 g por porção']],
+  style: [['any', 'Variar entre estilos'], ['home', 'Clássicos caseiros'], ['world', 'Inspiração internacional']],
+  skill: [['any', 'Qualquer nível'], ['easy', 'Quero preparos simples']],
+  cravings: [['any', 'Sem preferência'], ['quick', 'Pratos rápidos'], ['meatless', 'Pratos sem carne'], ['onepot', 'Uma panela']]
+};
+
+function preferencePenalty(recipe, config) {
+  const style = config.style === 'home' && !brazilian.has(recipe.id) ||
+    config.style === 'world' && !international.has(recipe.id);
+  const craving = config.cravings === 'quick' && recipe.time > 30 ||
+    config.cravings === 'meatless' && animal.some(name => name in recipe.items) ||
+    config.cravings === 'onepot' && ![2, 6, 13, 14].includes(recipe.id);
+  return (style ? 550 : 0) + (craving ? 550 : 0);
+}
+
 export function calculate(plan,people,stock,prices){const totals={};for(const id of plan)for(const [k,q] of Object.entries(recipes[id].items))totals[k]=(totals[k]||0)+q*people;return Object.entries(totals).map(([name,qty])=>{const [pack,base]=catalog[name];const need=Math.max(0,qty-(stock[name]||0));const packs=Math.ceil(need/pack);return {name,qty,need,packs,pack,cents:packs*Math.round((prices[name]??base)*100)}})}
 export const cost=(...args)=>calculate(...args).reduce((s,r)=>s+r.cents,0);
 const animal = ['frango', 'carne', 'sardinha'];
@@ -33,9 +73,11 @@ export function compatibleRecipes(config) {
   const normalize = name => name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const excluded = new Set((config.exclude || '').split(',').map(normalize).filter(Boolean));
   const groupExclusions = (config.allergens || []).flatMap(group => allergenIngredients[group] ?? []);
-  const dietExclusions = config.diet === 'vegan' ? animalProducts : config.diet === 'vegetarian' ? animal : [];
+  const dietExclusions = config.diet === 'vegan' ? animalProducts : config.diet === 'vegetarian' ? animal : config.diet === 'pescatarian' ? ['frango', 'carne'] : [];
   return recipes.filter(recipe =>
     recipe.time <= config.time &&
+    (config.skill !== 'easy' || !advanced.has(recipe.id)) &&
+    nutrients(recipe).protein >= (Number(config.protein) || 0) &&
     (config.oven !== 'no' || !ovenRecipes.has(recipe.name)) &&
     !Object.keys(recipe.items).some(name => dietExclusions.includes(name) || groupExclusions.includes(name) || excluded.has(normalize(name)))
   );
@@ -66,7 +108,7 @@ export function generate(config, stock, prices) {
         const repeatPenalty = repeats * repeatWeight + (current.ids.at(-1) === recipe.id ? 1200 : 0);
         const timePenalty = config.goal === 'time' ? recipe.time * 45 : 0;
         const ingredientPenalty = config.goal === 'simplicity' ? Object.keys(recipe.items).length * 325 : 0;
-        const penalty = current.penalty + repeatPenalty + timePenalty + ingredientPenalty;
+        const penalty = current.penalty + repeatPenalty + timePenalty + ingredientPenalty + preferencePenalty(recipe, config);
         candidates.push({ids, cents, penalty, score: cents + penalty});
       }
     }

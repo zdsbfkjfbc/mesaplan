@@ -9,3 +9,10 @@ test('diet, ingredient spelling, oven and cooking time constrain the whole candi
   assert.ok(!noOven.allowed.includes(7) && !noOven.allowed.includes(12));
   assert.ok(!noOven.allowed.includes(19));
 });
+
+test('a protein target and simple preparation also constrain substitutes', () => {
+  const plan = generate({people: 2, days: 2, meals: 1, budget: 250, time: 60, protein: '40', skill: 'easy'}, {}, {});
+  assert.ok(plan.allowed.length > 0);
+  assert.ok(plan.allowed.every(id => [0, 8].includes(id)));
+  assert.equal(generate({people: 2, days: 2, meals: 1, budget: 250, time: 60, protein: '40', diet: 'vegan'}, {}, {}), null);
+});
