@@ -105,6 +105,34 @@ button:disabled { opacity: .55; cursor: default; }
   .tabbar { position: fixed; left: 0; right: 0; margin: 0; padding-bottom: calc(4px + env(safe-area-inset-bottom)); border-radius: 0; }
   .stock-row { grid-template-columns: 1fr; gap: 4px; }
 }
+
+.welcome { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: start; }
+.welcome .intro { display: grid; gap: 16px; justify-items: start; }
+.welcome .markets { display: flex; flex-wrap: wrap; gap: 8px; }
+.welcome h2 { font-size: 1.35rem; }
+.example h2 { margin: 0 0 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.toolbar button[aria-pressed=true] { background: var(--accent-soft); }
+.recipe .recipe-title { text-align: left; min-height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font: 1.75rem/1.1 var(--display); }
+.recipe .recipe-title:hover { text-decoration: underline; }
+.recipe .toolbar { margin-bottom: 0; }
+.recipe.is-cooked { border-color: var(--accent); }
+.preview-stat { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+#shopping-shortcut { margin-bottom: 16px; }
+dialog { width: min(560px, calc(100% - 24px)); max-height: 86dvh; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+dialog::backdrop { background: #292b2077; }
+dialog h2 { margin: 12px 0; }
+dialog ul { padding-left: 20px; }
+.swap-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+#library-list .recipe { margin: 12px 0; }
+@media (max-width: 700px) {
+  .welcome { grid-template-columns: 1fr; }
+  #plan .page-heading { margin-bottom: 8px; }
+  #plan .toolbar[aria-label] { gap: 4px; margin-block: 8px; }
+  #plan .toolbar[aria-label] button { padding-inline: 8px; font-size: .85rem; }
+  #summary { margin-bottom: 12px; }
+  #summary .muted, #summary .warning { font-size: .875rem; }
+}
   </style>
 </head>
 <body>
@@ -113,7 +141,22 @@ button:disabled { opacity: .55; cursor: default; }
     <button id="resume" class="quiet" hidden>Ver semana salva</button>
   </header>
   <main>
-    <section id="onboarding" class="onboarding" aria-label="Planejamento da semana">
+    <section id="welcome" class="welcome" hidden>
+      <div class="intro">
+        <h1>Planeje as refeições da semana</h1>
+        <p class="muted">Escolha o que vai cozinhar, veja quanto pode gastar e leve a lista pronta para o mercado.</p>
+        <button id="start" class="primary">Criar meu cardápio →</button>
+        <h2>Já sabe onde vai comprar?</h2>
+        <div id="market-shortcuts" class="markets"></div>
+      </div>
+      <aside class="notebook example" aria-labelledby="example-title">
+        <h2 id="example-title">Exemplo de cardápio</h2>
+        <div class="preview-row"><span>Dia 1</span><strong>Frango acebolado</strong></div>
+        <div class="preview-row"><span>Dia 2</span><strong>Macarrão ao tomate</strong></div>
+        <div class="preview-row"><span>Dia 3</span><strong>Ensopado de lentilha</strong></div>
+      </aside>
+    </section>
+    <section id="onboarding" class="onboarding" aria-label="Planejamento da semana" hidden>
       <div class="quiz">
         <div class="progress-label"><span id="step-label"></span><span id="step-count"></span></div>
         <progress id="progress" max="7" value="1" aria-label="Progresso do planejamento"></progress>
@@ -140,7 +183,12 @@ button:disabled { opacity: .55; cursor: default; }
           <div><p id="plan-meta" class="caption"></p><h1 id="plan-title" tabindex="-1">Seu cardápio da semana</h1></div>
           <button id="edit" class="quiet">Editar preferências</button>
         </div>
+        <div class="toolbar" aria-label="Navegação de semanas">
+          <button id="weeks" class="quiet">Semanas salvas</button>
+          <button id="next-week" class="quiet">Planejar próxima semana</button>
+        </div>
         <div id="summary"></div>
+        <button id="shopping-shortcut" class="quiet">Abrir lista de compras</button>
         <nav id="days" class="days" aria-label="Dias do cardápio"></nav>
         <div id="cards" class="recipes"></div>
       </section>
@@ -155,12 +203,23 @@ button:disabled { opacity: .55; cursor: default; }
         <p id="stock-hint" class="muted"></p>
         <div id="ingredients"></div>
       </section>
+      <section id="library" hidden>
+        <div class="page-heading"><h1 tabindex="-1">Receitas</h1><button id="only-favorites" class="quiet" aria-pressed="false">Só favoritas</button></div>
+        <label class="field">Buscar receita <input id="recipe-search" type="search"></label>
+        <div id="library-list"></div>
+      </section>
       <nav class="tabbar" aria-label="Navegação principal">
         <button data-tab="plan" aria-current="page">Cardápio</button>
         <button data-tab="shop">Compras</button>
         <button data-tab="stock">Despensa</button>
+        <button data-tab="library">Receitas</button>
       </nav>
     </div>
+    <dialog id="recipe-dialog" aria-labelledby="dialog-title">
+      <form method="dialog"><button class="quiet">Fechar</button></form>
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-content"></div>
+    </dialog>
     <p id="notice" class="notice" role="status" hidden></p>
   </main>
   <script type="module" src="app.js"></script>

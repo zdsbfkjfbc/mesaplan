@@ -65,3 +65,11 @@
 ## Registro visual
 
 As capturas de tela do fluxo foram consultadas durante a navegação da sessão. O navegador remoto não oferece gravação/exportação direta de capturas nesta tarefa, então este inventário registra conteúdo, ordem e comportamento textual observados.
+
+## Revisita a partir da página inicial
+
+A página inicial combina uma ação para criar o cardápio, entrada pelos supermercados, exemplos com preço por pessoa, avaliações, perguntas frequentes e uma amostra da semana. Em uma aba nova na mesma sessão, a ação retomou o fluxo existente e levou à oferta de assinatura. A rota pública do questionário manteve as respostas anteriores e permitiu voltar à primeira pergunta com o botão do próprio site.
+
+A ordem confirmada começa por objetivo, pessoas, mercado, número de refeições, orçamento e tipo de alimentação, antes das perguntas sobre restrições, preferências e cozinha. A primeira pergunta usa seleção em cartões, feedback visual e resumo lateral. Na resolução observada de 1363 × 936, o título usou Baloo a 30 px com peso 700 e os cartões usaram Nunito a 16 px, com cerca de 78 px de altura.
+
+A prévia do plano mostra regras de orçamento, compras, receita exposta, pratos bloqueados e ações de fixar, favoritar, substituir e marcar preparo. O clique no título da receita exposta abriu a oferta de assinatura. O comportamento das ações que podem alterar dados da conta e as telas internas por assinatura não foram confirmados.

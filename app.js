@@ -1,7 +1,7 @@
-import {catalog, recipes, calculate, cost, generate} from './engine.js';
+import {catalog, recipes, calculate, cost, generate, compatibleRecipes, portionCost} from './engine.js';
 
 const $ = id => document.getElementById(id);
-const state = {stock: {}, prices: {}, marketPrices: {}, checked: {}, config: null, plan: null, draft: null};
+const state = {stock: {}, prices: {}, marketPrices: {}, checked: {}, favorites: {}, weeks: {}, week: null, config: null, plan: null, draft: null};
 try { Object.assign(state, JSON.parse(localStorage.getItem('mesaplan') || '{}')); } catch {}
 function save() {
   try { localStorage.setItem('mesaplan', JSON.stringify(state)); } catch {}
@@ -13,18 +13,57 @@ const markets = ['Meu mercado', 'Atacadão', 'Assaí', 'Carrefour', 'Comper', 'O
 const defaults = {
   goal: 'economy', people: 2, children: 0, days: 5, meals: 1,
   market: 'Meu mercado', customMarket: '', budget: 250,
-  diet: 'any', time: 60, oven: 'yes', exclude: ''
+  diet: 'any', time: 60, oven: 'yes', exclude: '', allergens: []
 };
 const dietNames = {any: 'Como de tudo', vegetarian: 'Vegetariana', vegan: 'Vegana'};
 const goals = [
   ['economy', 'Gastar menos', 'Prioriza o custo da compra.'],
   ['time', 'Cozinhar mais rápido', 'Dá preferência aos pratos de menor preparo.'],
-  ['variety', 'Variar o cardápio', 'Prefere repetir menos pratos.']
+  ['variety', 'Variar o cardápio', 'Prefere repetir menos pratos.'],
+  ['simplicity', 'Decidir sem complicação', 'Dá preferência às receitas com menos ingredientes.']
 ];
 let draft = {...defaults, ...state.config, ...state.draft?.values};
-let step = Math.min(6, Math.max(0, state.draft?.step || 0));
+const oldStepKeys = ['Prioridade', 'Sua casa', 'Mercado', 'Orçamento', 'Alimentação', 'Sua cozinha', 'Revisão'];
+function restoredStep() {
+  const key = state.draft?.key ?? oldStepKeys[state.draft?.step];
+  return Math.max(0, steps.findIndex(([label]) => label === key));
+}
+let step = 0;
 let day = 0;
 let noticeTimer;
+let nextWeek = state.draft?.week ?? null;
+
+function weekKey(offset = 0, from = new Date()) {
+  const date = new Date(from);
+  date.setDate(date.getDate() - (date.getDay() + 6) % 7 + offset * 7);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
+const weekDate = key => new Date(key + 'T12:00:00');
+const shortDate = new Intl.DateTimeFormat('pt-BR', {day: 'numeric', month: 'short'});
+function weekLabel(key) {
+  const start = weekDate(key);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  return shortDate.format(start) + ' a ' + shortDate.format(end) + ' de ' + end.getFullYear();
+}
+
+state.week ??= weekKey();
+
+function archiveCurrent() {
+  if (!state.plan) return;
+  state.weeks[state.week] = {config: state.config, plan: state.plan, checked: state.checked};
+}
+
+function loadWeek(key) {
+  const saved = state.weeks[key];
+  if (!saved) return;
+  archiveCurrent();
+  Object.assign(state, saved, {week: key, draft: null});
+  nextWeek = null;
+  day = 0;
+  save();
+  showDashboard();
+}
 
 function element(tag, text, css) {
   const node = document.createElement(tag);
@@ -86,11 +125,12 @@ const steps = [
     () => [options('goal', goals, 'Prioridade do cardápio')]],
   ['Sua casa', 'Para quem você vai cozinhar?', 'Cada criança conta como meia porção de adulto.',
     () => [
-      columns(field('Adultos', 'people', integer(1, 10)), field('Crianças', 'children', integer(0, 10))),
-      columns(field('Dias', 'days', integer(1, 7)), field('Refeições por dia', 'meals', {}, [[1, 'Jantar'], [2, 'Almoço e jantar']]))
+      columns(field('Adultos', 'people', integer(1, 10)), field('Crianças', 'children', integer(0, 10)))
     ]],
   ['Mercado', 'Onde você costuma comprar?', 'Os preços são estimativas até você editar os valores na despensa. Cada mercado tem sua própria tabela.',
     () => [field('Mercado', 'market', {}, markets.map(name => [name, name])), customMarketField()]],
+  ['Refeições', 'Quantas refeições você quer planejar?', 'Escolha os dias e se quer planejar só o jantar ou também o almoço.',
+    () => [columns(field('Dias', 'days', integer(1, 7)), field('Refeições por dia', 'meals', {}, [[1, 'Jantar'], [2, 'Almoço e jantar']]))]],
   ['Orçamento', 'Quanto quer gastar na compra?', 'O limite vale para as refeições escolhidas nesta semana.',
     () => [field('Limite em reais', 'budget', {...integer(1, 999999), step: 0.01})]],
   ['Alimentação', 'Como você prefere comer?', 'Escolha o tipo de alimentação e indique ingredientes do catálogo que quer evitar.',
@@ -99,11 +139,28 @@ const steps = [
       field('Ingredientes a excluir', 'exclude', {placeholder: 'Ex.: frango, queijo', maxLength: 400}),
       element('p', 'Separe os nomes por vírgula. Para alergias, confira ingredientes, rótulos e risco de contaminação cruzada.', 'muted')
     ]],
+  ['Restrições', 'Quais ingredientes você precisa evitar?', 'Selecione os grupos que o MesaPlan deve retirar do catálogo.',
+    () => [allergenOptions(), element('p', 'O filtro usa os ingredientes cadastrados. Confira rótulos e contaminação cruzada antes de preparar, especialmente no caso de alergia.', 'muted')]],
   ['Sua cozinha', 'Quanto tempo você tem para cozinhar?', 'O tempo inclui preparo e cozimento.',
     () => [field('Tempo máximo em minutos', 'time', integer(10, 999)), options('oven', [['yes', 'Tenho forno'], ['no', 'Prefiro receitas sem forno']], 'Disponibilidade de forno')]],
   ['Revisão', 'Confira sua semana', 'Você pode voltar e editar suas escolhas antes de montar o cardápio.',
     () => [makePreview(true)]]
 ];
+
+const allergens = [['gluten', 'Massas com trigo'], ['dairy', 'Leite e derivados'], ['eggs', 'Ovos'], ['fish', 'Peixe']];
+
+function allergenOptions() {
+  const group = element('fieldset', undefined, 'options');
+  group.setAttribute('aria-label', 'Ingredientes a evitar');
+  for (const [value, name] of allergens) {
+    const label = element('label', undefined, 'option');
+    const input = element('input');
+    Object.assign(input, {type: 'checkbox', name: 'allergens', value, checked: draft.allergens.includes(value)});
+    label.append(input, element('span', name));
+    group.append(label);
+  }
+  return group;
+}
 
 function customMarketField() {
   const wrapper = field('Nome do mercado', 'customMarket', {maxLength: 70, placeholder: 'Ex.: Mercado do bairro'});
@@ -124,18 +181,30 @@ function makePreview(full = false) {
     ['Alimentação', dietNames[draft.diet]],
     ['Tempo máximo', draft.time + ' min']
   ];
-  if (full) rows.push(['Forno', draft.oven === 'yes' ? 'Disponível' : 'Sem forno'], ['Ingredientes a excluir', draft.exclude || 'Nenhum']);
+  const eligible = compatibleRecipes(draft);
+  if (full) rows.push(['Grupos excluídos', allergens.filter(([id]) => draft.allergens.includes(id)).map(([, label]) => label).join(', ') || 'Nenhum'], ['Forno', draft.oven === 'yes' ? 'Disponível' : 'Sem forno'], ['Ingredientes a excluir', draft.exclude || 'Nenhum']);
   for (const [label, value] of rows) {
     const row = element('div', undefined, 'preview-row');
     row.append(element('span', label), element('strong', value));
     preview.append(row);
   }
+  const stat = element('div', undefined, 'preview-stat');
+  stat.append(element('strong', count(eligible.length, 'receita compatível', 'receitas compatíveis')));
+  if (eligible.length) {
+    const prices = pricesFor(draft);
+    const from = Math.min(...eligible.map(recipe => portionCost(recipe, prices)));
+    stat.append(element('p', 'A partir de ' + money(from) + ' por porção em ingredientes usados', 'muted'));
+  }
+  preview.append(stat);
   return preview;
 }
 
 function syncDraft() {
   const form = $('quiz-form');
-  for (const [name, value] of new FormData(form)) {
+  const data = new FormData(form);
+  if (form.querySelector('[name=allergens]')) draft.allergens = data.getAll('allergens');
+  for (const [name, value] of data) {
+    if (name === 'allergens') continue;
     const input = form.elements.namedItem(name);
     if (typeof defaults[name] === 'number') {
       if (input.validity.valid && value !== '') draft[name] = Number(value);
@@ -143,7 +212,7 @@ function syncDraft() {
       draft[name] = value;
     }
   }
-  state.draft = {step, values: draft};
+  state.draft = {key: steps[step][0], values: draft, week: nextWeek};
   save();
 }
 
@@ -151,6 +220,7 @@ function renderStep(focus = true) {
   const [label, title, hint, fields] = steps[step];
   $('step-label').textContent = label;
   $('step-count').textContent = (step + 1) + ' de ' + steps.length;
+  $('progress').max = steps.length;
   $('progress').value = step + 1;
   $('question').textContent = title;
   $('hint').textContent = hint;
@@ -158,7 +228,8 @@ function renderStep(focus = true) {
   $('preview').replaceChildren(makePreview());
   $('preview').closest('aside').hidden = step === steps.length - 1;
   $('next').textContent = step === steps.length - 1 ? 'Montar meu cardápio →' : 'Continuar →';
-  $('back').style.visibility = step === 0 ? 'hidden' : '';
+  $('back').textContent = step === 0 && !state.plan ? '← Início' : '← Voltar';
+  $('back').style.visibility = step === 0 && state.plan ? 'hidden' : '';
   $('error').hidden = true;
   if (focus) {
     window.scrollTo(0, 0);
@@ -176,7 +247,13 @@ $('quiz-form').addEventListener('input', event => {
 
 $('back').onclick = () => {
   syncDraft();
-  state.draft.step = --step;
+  if (step === 0) {
+    $('onboarding').hidden = true;
+    $('welcome').hidden = false;
+    $('start').focus();
+    return;
+  }
+  state.draft.key = steps[--step][0];
   save();
   renderStep();
 };
@@ -191,33 +268,41 @@ $('quiz-form').onsubmit = event => {
       input.reportValidity();
       return;
     }
-    state.draft.step = ++step;
+    state.draft.key = steps[++step][0];
     save();
     renderStep();
     return;
   }
   const config = {...draft};
-  const plan = generate({...config, people: servings(config)}, state.stock, pricesFor(config));
+  const pins = !nextWeek && state.config?.meals === config.meals ? state.plan?.pins : {};
+  const plan = generate({...config, people: servings(config), pins}, state.stock, pricesFor(config));
   if (!plan) {
     $('error').textContent = 'Nenhuma receita combina com essas escolhas. Volte e revise os ingredientes, o tipo de alimentação ou o tempo de preparo.';
     $('error').hidden = false;
     return;
   }
-  Object.assign(state, {config, plan, checked: {}, draft: null});
+  plan.pins = Object.fromEntries(Object.entries(pins ?? {}).filter(([slot, id]) => plan.ids[slot] === id));
+  if (nextWeek) archiveCurrent();
+  Object.assign(state, {config, plan, checked: {}, draft: null, week: nextWeek ?? state.week});
+  nextWeek = null;
   save();
   day = 0;
   showDashboard();
 };
 
 function openWizard() {
+  $('welcome').hidden = true;
   $('dashboard').hidden = true;
   $('onboarding').hidden = false;
   $('resume').hidden = !state.plan;
+  $('resume').textContent = nextWeek ? 'Voltar à semana salva' : 'Ver semana salva';
   renderStep();
 }
 $('edit').onclick = () => {
-  draft = {...defaults, ...state.config, ...state.draft?.values};
-  step = state.draft?.step || 0;
+  nextWeek = null;
+  const editingCurrent = state.draft && !state.draft.week;
+  draft = {...defaults, ...state.config, ...(editingCurrent ? state.draft.values : {})};
+  step = editingCurrent ? restoredStep() : 0;
   openWizard();
 };
 $('resume').onclick = () => showDashboard();
@@ -231,7 +316,7 @@ function renderPlan() {
   const total = sum(shoppingRows());
   const budget = Math.round(config.budget * 100);
   const savedFromStock = cost(plan.ids, servings(config), {}, prices) - total;
-  $('plan-meta').textContent = count(plan.ids.length, 'refeição', 'refeições') + ' · ' + marketName(config);
+  $('plan-meta').textContent = weekLabel(state.week) + ' · ' + count(plan.ids.length, 'refeição', 'refeições') + ' · ' + marketName(config);
   const summary = $('summary');
   summary.replaceChildren();
   const metrics = [
@@ -262,35 +347,123 @@ function renderPlan() {
     const recipe = recipes[id];
     const card = element('article', undefined, 'recipe');
     const meal = config.meals === 2 && i === 0 ? 'Almoço' : 'Jantar';
-    card.append(element('p', meal + ' · ' + recipe.time + ' min', 'caption'), element('h2', recipe.name));
-    const details = element('details');
-    const ingredients = element('ul');
-    for (const [name, quantity] of Object.entries(recipe.items)) ingredients.append(element('li', name + ' · ' + (quantity * servings(config)).toLocaleString('pt-BR') + ' g'));
-    details.append(element('summary', 'Ingredientes e preparo'), ingredients, element('p', recipe.method));
-    const swap = element('button', 'Trocar refeição', 'quiet');
-    swap.setAttribute('aria-label', 'Trocar refeição de ' + meal.toLowerCase());
-    swap.onclick = () => {
-      const index = day * config.meals + i;
-      const alternatives = plan.allowed.filter(other => other !== id).map(other => {
-        const ids = [...plan.ids];
-        ids[index] = other;
-        return {ids, total: cost(ids, servings(config), state.stock, prices)};
-      }).filter(other => other.total <= Math.max(budget, total)).sort((a, b) => a.total - b.total);
-      if (!alternatives.length) {
-        notify('Nenhuma substituição mantém o custo dentro do limite atual.');
-        return;
-      }
-      plan.ids = alternatives[0].ids;
-      state.checked = {};
-      save();
-      renderPlan();
-      $('cards').children[i].querySelector('button').focus({preventScroll: true});
-      notify('Refeição trocada. Lista de compras atualizada.');
-    };
-    card.append(details, swap);
+    const index = day * config.meals + i;
+    const title = element('button', recipe.name, 'recipe-title');
+    title.onclick = () => openRecipe(recipe, servings(config));
+    const heading = element('h2');
+    heading.append(title);
+    const costLabel = money(portionCost(recipe, prices)) + ' / porção em ingredientes';
+    card.append(element('p', meal + ' · ' + recipe.time + ' min', 'caption'), heading, element('p', costLabel, 'muted'));
+    const tools = element('div', undefined, 'toolbar');
+    const swap = element('button', 'Trocar', 'quiet');
+    swap.onclick = () => showSwaps(index, total, budget, prices);
+    const pin = toggleButton('Fixar', plan.pins?.[index] === id, active => {
+      plan.pins ??= {};
+      if (active) plan.pins[index] = id;
+      else delete plan.pins[index];
+    });
+    const cooked = toggleButton('Já cozinhei', plan.cooked?.[index] === id, active => {
+      plan.cooked ??= {};
+      if (active) plan.cooked[index] = id;
+      else delete plan.cooked[index];
+      card.classList.toggle('is-cooked', active);
+    });
+    card.classList.toggle('is-cooked', plan.cooked?.[index] === id);
+    tools.append(swap, pin, favoriteButton(id), cooked);
+    card.append(tools);
     $('cards').append(card);
   });
 }
+
+function toggleButton(label, selected, update) {
+  const button = element('button', label, 'quiet');
+  button.setAttribute('aria-pressed', String(selected));
+  button.onclick = () => {
+    const active = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(active));
+    update(active);
+    save();
+  };
+  return button;
+}
+
+function favoriteButton(id, onUpdate = () => {}) {
+  return toggleButton('Favoritar', !!state.favorites[id], active => {
+    if (active) state.favorites[id] = true;
+    else delete state.favorites[id];
+    onUpdate();
+  });
+}
+
+function openDialog(title, ...content) {
+  $('dialog-title').textContent = title;
+  $('dialog-content').replaceChildren(...content);
+  $('recipe-dialog').showModal();
+}
+
+function openRecipe(recipe, people) {
+  const list = element('ul');
+  for (const [name, quantity] of Object.entries(recipe.items)) {
+    list.append(element('li', name + ' · ' + (quantity * people).toLocaleString('pt-BR') + ' g'));
+  }
+  openDialog(recipe.name,
+    element('p', recipe.time + ' min · ' + people.toLocaleString('pt-BR') + ' porções', 'caption'),
+    element('h3', 'Ingredientes'), list, element('h3', 'Modo de preparo'), element('p', recipe.method));
+}
+
+function showSwaps(index, total, budget, prices) {
+  const {plan, config} = state;
+  const choices = plan.allowed.filter(id => id !== plan.ids[index]).map(id => {
+    const ids = [...plan.ids];
+    ids[index] = id;
+    return {id, ids, total: cost(ids, servings(config), state.stock, prices)};
+  }).filter(choice => choice.total <= Math.max(budget, total)).sort((a, b) => a.total - b.total);
+
+  const list = element('div');
+  for (const choice of choices) {
+    const row = element('div', undefined, 'swap-choice');
+    const description = element('div');
+    description.append(element('strong', recipes[choice.id].name), element('p', recipes[choice.id].time + ' min · Semana por ' + money(choice.total), 'muted'));
+    const select = element('button', 'Escolher', 'quiet');
+    select.setAttribute('aria-label', 'Escolher ' + recipes[choice.id].name);
+    select.onclick = () => {
+      plan.ids = choice.ids;
+      if (plan.pins) delete plan.pins[index];
+      if (plan.cooked) delete plan.cooked[index];
+      state.checked = {};
+      save();
+      $('recipe-dialog').close();
+      renderPlan();
+      $('cards').children[index % config.meals]?.querySelector('button').focus();
+      notify('Refeição trocada. Lista de compras atualizada.');
+    };
+    row.append(description, select);
+    list.append(row);
+  }
+  openDialog('Trocar refeição', choices.length ? list : element('p', 'Nenhuma substituição mantém o custo dentro do limite atual.'));
+}
+
+function renderLibrary() {
+  const search = $('recipe-search').value.trim().toLocaleLowerCase('pt-BR');
+  const favoriteOnly = $('only-favorites').getAttribute('aria-pressed') === 'true';
+  const list = $('library-list');
+  list.replaceChildren();
+  for (const recipe of recipes.filter(r => r.name.toLocaleLowerCase('pt-BR').includes(search) && (!favoriteOnly || state.favorites[r.id]))) {
+    const card = element('article', undefined, 'recipe');
+    const title = element('button', recipe.name, 'recipe-title');
+    title.onclick = () => openRecipe(recipe, servings(state.config));
+    card.append(title, element('p', recipe.time + ' min', 'caption'), favoriteButton(recipe.id, () => { if (favoriteOnly) renderLibrary(); }));
+    list.append(card);
+  }
+  if (!list.children.length) list.append(element('p', favoriteOnly && !search ? 'Suas receitas favoritas aparecem aqui.' : 'Nenhuma receita encontrada.', 'muted'));
+}
+
+$('recipe-search').oninput = renderLibrary;
+$('only-favorites').onclick = event => {
+  const button = event.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  renderLibrary();
+};
 
 const departments = {
   'Hortifruti': ['batata', 'cenoura', 'tomate', 'cebola', 'abobrinha', 'repolho', 'alho', 'mandioca'],
@@ -361,7 +534,7 @@ function renderStock() {
 }
 
 function openTab(tab, focus = true) {
-  const renderers = {plan: renderPlan, shop: renderShopping, stock: renderStock};
+  const renderers = {plan: renderPlan, shop: renderShopping, stock: renderStock, library: renderLibrary};
   for (const id of Object.keys(renderers)) $(id).hidden = id !== tab;
   for (const button of document.querySelectorAll('[data-tab]')) {
     if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page');
@@ -392,9 +565,47 @@ $('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
-if (state.plan && !state.draft) showDashboard(false);
-else {
-  $('resume').hidden = !state.plan;
-  renderStep(false);
+$('weeks').onclick = () => {
+  const history = element('div', undefined, 'toolbar');
+  for (const key of [...new Set([state.week, ...Object.keys(state.weeks)])].sort().reverse()) {
+    const button = element('button', weekLabel(key), 'quiet');
+    button.disabled = key === state.week;
+    button.onclick = () => { $('recipe-dialog').close(); loadWeek(key); };
+    history.append(button);
+  }
+  openDialog('Semanas salvas', history);
+};
+
+$('next-week').onclick = () => {
+  const target = weekKey(1, weekDate(state.week));
+  if (state.weeks[target]) {
+    loadWeek(target);
+    return;
+  }
+  nextWeek = target;
+  draft = {...defaults, ...state.config, ...(state.draft?.week === target ? state.draft.values : {})};
+  step = state.draft?.week === target ? restoredStep() : 0;
+  state.draft = {key: steps[step][0], values: draft, week: nextWeek};
+  save();
+  openWizard();
+};
+
+$('shopping-shortcut').onclick = () => openTab('shop');
+$('start').onclick = () => { step = 0; openWizard(); };
+for (const market of markets.slice(1)) {
+  const button = element('button', market, 'quiet');
+  button.onclick = () => {
+    draft.market = market;
+    step = 0;
+    state.draft = {key: steps[step][0], values: draft, week: nextWeek};
+    save();
+    openWizard();
+  };
+  $('market-shortcuts').append(button);
 }
+if (state.draft) {
+  step = restoredStep();
+  openWizard();
+} else if (state.plan) showDashboard(false);
+else $('welcome').hidden = false;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.warn);

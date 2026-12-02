@@ -26,17 +26,30 @@ export function calculate(plan,people,stock,prices){const totals={};for(const id
 export const cost=(...args)=>calculate(...args).reduce((s,r)=>s+r.cents,0);
 const animal = ['frango', 'carne', 'sardinha'];
 const animalProducts = [...animal, 'ovo', 'creme', 'queijo'];
+const allergenIngredients = {gluten: ['macarrão'], dairy: ['queijo', 'creme'], eggs: ['ovo'], fish: ['sardinha']};
 const ovenRecipes = new Set(['Abobrinha recheada', 'Batata gratinada', 'Escondidinho de mandioca']);
 
-export function generate(config, stock, prices) {
+export function compatibleRecipes(config) {
   const normalize = name => name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const excluded = new Set((config.exclude || '').split(',').map(normalize).filter(Boolean));
+  const groupExclusions = (config.allergens || []).flatMap(group => allergenIngredients[group] ?? []);
   const dietExclusions = config.diet === 'vegan' ? animalProducts : config.diet === 'vegetarian' ? animal : [];
-  const allowed = recipes.filter(recipe =>
+  return recipes.filter(recipe =>
     recipe.time <= config.time &&
     (config.oven !== 'no' || !ovenRecipes.has(recipe.name)) &&
-    !Object.keys(recipe.items).some(name => dietExclusions.includes(name) || excluded.has(normalize(name)))
+    !Object.keys(recipe.items).some(name => dietExclusions.includes(name) || groupExclusions.includes(name) || excluded.has(normalize(name)))
   );
+}
+
+export function portionCost(recipe, prices) {
+  return Object.entries(recipe.items).reduce((total, [name, quantity]) => {
+    const [pack, base] = catalog[name];
+    return total + quantity * (prices[name] ?? base) * 100 / pack;
+  }, 0);
+}
+
+export function generate(config, stock, prices) {
+  const allowed = compatibleRecipes(config);
   if (!allowed.length) return null;
 
   const repeatWeight = config.goal === 'variety' ? 2200 : config.goal === 'economy' ? 350 : 600;
@@ -45,13 +58,15 @@ export function generate(config, stock, prices) {
   for (let i = 0; i < config.days * config.meals; i++) {
     const candidates = [];
     for (const current of beam) {
-      for (const recipe of allowed) {
+      const pinned = allowed.find(recipe => recipe.id === config.pins?.[i]);
+      for (const recipe of pinned ? [pinned] : allowed) {
         const ids = [...current.ids, recipe.id];
         const cents = cost(ids, config.people, stock, prices);
         const repeats = current.ids.filter(id => id === recipe.id).length;
         const repeatPenalty = repeats * repeatWeight + (current.ids.at(-1) === recipe.id ? 1200 : 0);
         const timePenalty = config.goal === 'time' ? recipe.time * 45 : 0;
-        const penalty = current.penalty + repeatPenalty + timePenalty;
+        const ingredientPenalty = config.goal === 'simplicity' ? Object.keys(recipe.items).length * 325 : 0;
+        const penalty = current.penalty + repeatPenalty + timePenalty + ingredientPenalty;
         candidates.push({ids, cents, penalty, score: cents + penalty});
       }
     }
