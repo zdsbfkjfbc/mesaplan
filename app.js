@@ -26,7 +26,9 @@ let draft = {...defaults, ...state.config, ...state.draft?.values};
 const oldStepKeys = ['Prioridade', 'Sua casa', 'Mercado', 'Orçamento', 'Alimentação', 'Sua cozinha', 'Revisão'];
 function restoredStep() {
   const key = state.draft?.key ?? oldStepKeys[state.draft?.step];
-  return Math.max(0, steps.findIndex(([label]) => label === key));
+  if (['Sua casa', 'Refeições', 'Sua semana'].includes(key)) return 0;
+  if (['Mercado', 'Orçamento', 'Sua compra'].includes(key)) return 1;
+  return key ? 2 : 0;
 }
 let step = 0;
 let day = 0;
@@ -120,39 +122,44 @@ function options(name, items, title) {
 }
 
 const integer = (min, max) => ({type: 'number', min, max, required: true});
+function optionalSettings() {
+  const details = element('details', undefined, 'advanced');
+  details.append(element('summary', 'Personalizar mais'));
+  const panel = element('div', undefined, 'advanced-fields');
+  const choices = [
+    ['Prioridade', options('goal', goals, 'Prioridade do cardápio')],
+    ['Proteína por porção', options('protein', preferenceLabels.protein, 'Meta de proteína')],
+    ['Estilo culinário', options('style', preferenceLabels.style, 'Estilo culinário')],
+    ['Preferência da semana', options('cravings', preferenceLabels.cravings, 'Preferência da semana')],
+    ['Equipamento e tempo', columns(field('Forno', 'oven', {}, [['yes', 'Tenho forno'], ['no', 'Sem forno']]), field('Tempo máximo (min)', 'time', integer(10, 999)))],
+    ['Nível de preparo', options('skill', preferenceLabels.skill, 'Nível de preparo')]
+  ];
+  for (const [label, control] of choices) {
+    const group = element('div');
+    group.append(element('p', label, 'caption'), control);
+    panel.append(group);
+  }
+  details.append(panel);
+  return details;
+}
+
 const steps = [
-  ['Prioridade', 'O que facilita sua semana?', 'Escolha o que deve pesar mais na hora de montar seu cardápio.',
-    () => [options('goal', goals, 'Prioridade do cardápio')]],
-  ['Sua casa', 'Para quem você vai cozinhar?', 'Cada criança conta como meia porção de adulto.',
+  ['Sua semana', 'Quantos vão sentar à mesa?', 'Escolha para quantas pessoas e quantos dias quer cozinhar.',
     () => [
-      columns(field('Adultos', 'people', integer(1, 10)), field('Crianças', 'children', integer(0, 10)))
+      columns(field('Adultos', 'people', integer(1, 10)), field('Crianças', 'children', integer(0, 10))),
+      columns(field('Dias', 'days', integer(1, 7)), field('Refeições por dia', 'meals', {}, [[1, 'Jantar'], [2, 'Almoço e jantar']])),
+      element('p', 'Cada criança conta como meia porção de adulto.', 'muted')
     ]],
-  ['Mercado', 'Onde você costuma comprar?', 'Os preços são estimativas até você editar os valores na despensa. Cada mercado tem sua própria tabela.',
-    () => [field('Mercado', 'market', {}, markets.map(name => [name, name])), customMarketField()]],
-  ['Refeições', 'Quantas refeições você quer planejar?', 'Escolha os dias e se quer planejar só o jantar ou também o almoço.',
-    () => [columns(field('Dias', 'days', integer(1, 7)), field('Refeições por dia', 'meals', {}, [[1, 'Jantar'], [2, 'Almoço e jantar']]))]],
-  ['Orçamento', 'Quanto quer gastar na compra?', 'O limite vale para as refeições escolhidas nesta semana.',
-    () => budgetFields()],
-  ['Alimentação', 'Como você prefere comer?', 'Essa escolha define quais receitas podem entrar no plano.',
-    () => [options('diet', Object.entries(dietNames), 'Tipo de alimentação')]],
-  ['Restrições', 'Quais ingredientes você precisa evitar?', 'Selecione os grupos que o MesaPlan deve retirar do catálogo.',
-    () => [allergenOptions(), element('p', 'O filtro usa os ingredientes cadastrados. Confira rótulos e contaminação cruzada antes de preparar, especialmente no caso de alergia.', 'muted')]],
-  ['Ingredientes', 'Tem algum ingrediente que você não gosta?', 'As receitas com esses ingredientes ficam fora. Separe os nomes por vírgula.',
-    () => [field('Ingredientes a excluir', 'exclude', {placeholder: 'Ex.: frango, queijo', maxLength: 400})]],
-  ['Proteína', 'Quanto de proteína por porção?', 'Uma meta reduz a lista de receitas disponíveis. Os valores são estimados.',
-    () => [options('protein', preferenceLabels.protein, 'Meta de proteína')]],
-  ['Estilo', 'Que tipo de cozinha combina com você?', 'O estilo escolhido ganha prioridade na seleção dos pratos.',
-    () => [options('style', preferenceLabels.style, 'Estilo culinário')]],
-  ['Preferências', 'O que você quer comer nesta semana?', 'O cardápio prioriza a sua escolha quando houver pratos compatíveis com seus filtros.',
-    () => [options('cravings', preferenceLabels.cravings, 'Preferência da semana')]],
-  ['Equipamento', 'Você tem forno disponível?', 'As demais receitas do catálogo podem ser feitas no fogão.',
-    () => [options('oven', [['yes', 'Tenho forno'], ['no', 'Prefiro receitas sem forno']], 'Disponibilidade de forno')]],
-  ['Sua cozinha', 'Quanto tempo você tem para cozinhar?', 'O tempo inclui preparo e cozimento.',
-    () => [field('Tempo máximo em minutos', 'time', integer(10, 999))]],
-  ['Nível', 'Como você se vira na cozinha?', 'Os preparos simples evitam técnicas como rechear, montar camadas e gratinar.',
-    () => [options('skill', preferenceLabels.skill, 'Nível de preparo')]],
-  ['Revisão', 'Confira sua semana', 'Você pode voltar e editar suas escolhas antes de montar o cardápio.',
-    () => [makePreview(true)]]
+  ['Sua compra', 'Quanto quer gastar?', 'O total inclui as embalagens que você precisa comprar. Os preços do catálogo são estimativas.',
+    () => [field('Mercado', 'market', {}, markets.map(name => [name, name])), customMarketField(), ...budgetFields()]],
+  ['Seu gosto', 'O que pode ir no prato?', 'Você pode montar agora ou ajustar os detalhes antes.',
+    () => [
+      field('Tipo de alimentação', 'diet', {}, Object.entries(dietNames)),
+      field('Ingredientes a excluir', 'exclude', {placeholder: 'Ex.: frango, queijo', maxLength: 400}),
+      allergenOptions(),
+      element('p', 'Em caso de alergia, confira rótulos e contaminação cruzada.', 'muted'),
+      optionalSettings()
+    ]]
 ];
 
 const allergens = [['gluten', 'Massas com trigo'], ['dairy', 'Leite e derivados'], ['eggs', 'Ovos'], ['fish', 'Peixe']];
@@ -194,33 +201,37 @@ function customMarketField() {
   return wrapper;
 }
 
-function makePreview(full = false) {
+let previewTimer;
+function updatePreview() {
+  clearTimeout(previewTimer);
+  const prices = pricesFor(draft);
+  const people = servings(draft);
+  const pins = !nextWeek && state.config?.meals === draft.meals ? state.plan?.pins : {};
+  const plan = generate({...draft, people, pins}, state.stock, prices);
   const preview = element('div');
-  const rows = [
-    ['Refeições', count(draft.days * draft.meals, 'refeição', 'refeições')],
-    ['Porções por refeição', servings(draft).toLocaleString('pt-BR')],
-    ['Mercado', marketName(draft) || 'A definir'],
-    ['Limite de compras', money(draft.budget * 100)],
-    ['Alimentação', dietNames[draft.diet]],
-    ['Tempo máximo', draft.time + ' min']
-  ];
-  const eligible = compatibleRecipes(draft);
-  if (full) for (const [key, label] of [['protein', 'Proteína'], ['style', 'Estilo'], ['cravings', 'Preferência'], ['skill', 'Nível']]) rows.push([label, preferenceLabels[key].find(([value]) => draft[key] === value)?.[1]]);
-  if (full) rows.push(['Grupos excluídos', allergens.filter(([id]) => draft.allergens.includes(id)).map(([, label]) => label).join(', ') || 'Nenhum'], ['Forno', draft.oven === 'yes' ? 'Disponível' : 'Sem forno'], ['Ingredientes a excluir', draft.exclude || 'Nenhum']);
-  for (const [label, value] of rows) {
-    const row = element('div', undefined, 'preview-row');
-    row.append(element('span', label), element('strong', value));
-    preview.append(row);
+  if (plan) {
+    const total = cost(plan.ids, people, state.stock, prices);
+    const head = element('div', undefined, 'preview-total');
+    head.append(element('span', count(plan.ids.length, 'refeição', 'refeições') + ' · compra estimada', 'caption'), element('strong', money(total), 'amount'));
+    preview.append(head);
+    const limit = Math.round(draft.budget * 100);
+    if (total > limit) preview.append(element('p', money(total - limit) + ' acima do limite', 'warning'));
+    const recipe = recipes[plan.ids[0]];
+    const sample = element('div', undefined, 'preview-meal');
+    const body = element('div');
+    body.append(element('span', 'Um prato da sua semana', 'caption'), element('strong', recipe.name));
+    sample.append(...recipePhoto(recipe), body);
+    preview.append(sample);
+  } else {
+    preview.append(element('p', 'Nenhuma receita combina com essas escolhas.', 'warning'));
   }
-  const stat = element('div', undefined, 'preview-stat');
-  stat.append(element('strong', count(eligible.length, 'receita compatível', 'receitas compatíveis')));
-  if (eligible.length) {
-    const prices = pricesFor(draft);
-    const from = Math.min(...eligible.map(recipe => portionCost(recipe, prices)));
-    stat.append(element('p', 'A partir de ' + money(from) + ' por porção em ingredientes usados', 'muted'));
-  }
-  preview.append(stat);
-  return preview;
+  $('preview').replaceChildren(preview);
+  const announcement = plan ? 'Compra estimada: ' + money(cost(plan.ids, people, state.stock, prices)) + '. Primeiro prato: ' + recipes[plan.ids[0]].name + '.' : 'Nenhuma receita compatível.';
+  if ($('preview-update').textContent !== announcement) $('preview-update').textContent = announcement;
+}
+function queuePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(updatePreview, 160);
 }
 
 function syncDraft() {
@@ -249,8 +260,7 @@ function renderStep(focus = true) {
   $('question').textContent = title;
   $('hint').textContent = hint;
   $('fields').replaceChildren(...fields());
-  $('preview').replaceChildren(makePreview());
-  $('preview').closest('aside').hidden = step === steps.length - 1;
+  updatePreview();
   $('next').textContent = step === steps.length - 1 ? 'Montar meu cardápio →' : 'Continuar →';
   $('back').textContent = step === 0 && !state.plan ? '← Início' : '← Voltar';
   $('back').style.visibility = step === 0 && state.plan ? 'hidden' : '';
@@ -272,7 +282,7 @@ $('quiz-form').addEventListener('input', event => {
   if (event.target.name === 'market') {
     $('quiz-form').elements.customMarket.closest('label').replaceWith(customMarketField());
   }
-  $('preview').replaceChildren(makePreview());
+  queuePreview();
 });
 
 $('back').onclick = () => {
@@ -300,7 +310,7 @@ $('quiz-form').onsubmit = async event => {
   if ($('next').disabled) return;
   syncDraft();
   if (step < steps.length - 1) {
-    if (steps[step][0] === 'Mercado' && !marketName(draft)) {
+    if (steps[step][0] === 'Sua compra' && !marketName(draft)) {
       const input = $('quiz-form').elements.customMarket;
       input.value = '';
       input.reportValidity();
@@ -356,11 +366,26 @@ $('resume').onclick = () => showDashboard();
 const shoppingRows = () => calculate(state.plan.ids, servings(state.config), state.stock, pricesFor(state.config)).filter(row => row.packs);
 const sum = rows => rows.reduce((total, row) => total + row.cents, 0);
 
-function recipePhoto(recipe) {
-  if (recipe.id !== 0) return [];
+const foodPhotos = {
+  0: 'frango-acebolado', 1: 'omelete-legumes', 2: 'carne-batatas',
+  5: 'frango-cremoso', 14: 'ensopado-lentilha', 16: 'macarrao-bolonhesa'
+};
+function recipePhoto(recipe, eager = false) {
+  if (!foodPhotos[recipe.id]) return [];
   const img = element('img', undefined, 'recipe-photo');
-  Object.assign(img, {src: 'frango-acebolado.webp', alt: 'Frango acebolado servido com arroz e feijão', width: 760, height: 507, loading: 'lazy'});
+  Object.assign(img, {src: 'fotos/' + foodPhotos[recipe.id] + '.webp', alt: '', width: 480, height: 480, loading: eager ? 'eager' : 'lazy', decoding: 'async'});
   return [img];
+}
+
+function renderExamples() {
+  for (const id of [0, 16, 14]) {
+    const recipe = recipes[id];
+    const card = element('article', undefined, 'example-dish');
+    const body = element('div');
+    body.append(element('h3', recipe.name), element('p', money(portionCost(recipe, {})) + ' / pessoa', 'dish-price'));
+    card.append(...recipePhoto(recipe, true), body);
+    $('example-dishes').append(card);
+  }
 }
 
 function renderPlan() {
@@ -391,12 +416,18 @@ function renderPlan() {
   const days = $('days');
   days.replaceChildren();
   for (let i = 0; i < config.days; i++) {
-    const button = element('button', 'Dia ' + (i + 1));
+    const date = weekDate(state.week);
+    date.setDate(date.getDate() + i);
+    const name = date.toLocaleDateString('pt-BR', {weekday: 'short'}).replace('.', '');
+    const dayRecipes = plan.ids.slice(i * config.meals, (i + 1) * config.meals).map(id => recipes[id]);
+    const button = element('button', undefined, 'week-day');
+    button.append(element('span', name, 'day-name'), element('span', dayRecipes.map(r => r.name).join(' · '), 'day-dishes'));
     button.setAttribute('aria-pressed', String(i === day));
     button.onclick = () => {
       day = i;
       renderPlan();
-      days.children[i].focus();
+      days.children[i].focus({preventScroll: true});
+      days.children[i].scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
     };
     days.append(button);
   }
@@ -494,7 +525,11 @@ function showSwaps(index, total, budget, prices) {
   for (const choice of choices) {
     const row = element('div', undefined, 'swap-choice');
     const description = element('div');
-    description.append(element('strong', recipes[choice.id].name), element('p', recipes[choice.id].time + ' min · Semana por ' + money(choice.total), 'muted'));
+    const diff = choice.total - total;
+    const impact = diff < 0 ? 'Economiza ' + money(-diff) : diff > 0 ? '+' + money(diff) + ' na compra' : 'Mesmo total';
+    description.append(element('strong', recipes[choice.id].name),
+      element('p', impact, 'swap-impact' + (diff < 0 ? ' saving' : '')),
+      element('p', 'Novo total: ' + money(choice.total), 'muted'));
     const select = element('button', 'Escolher', 'quiet');
     select.setAttribute('aria-label', 'Escolher ' + recipes[choice.id].name);
     select.onclick = () => {
@@ -506,9 +541,9 @@ function showSwaps(index, total, budget, prices) {
       $('recipe-dialog').close();
       renderPlan();
       $('cards').children[index % config.meals]?.querySelector('button').focus();
-      notify('Refeição trocada. Lista de compras atualizada.');
+      notify('Troca feita. ' + impact + '. Novo total: ' + money(choice.total) + '.');
     };
-    row.append(description, select);
+    row.append(...recipePhoto(recipes[choice.id]), description, select);
     list.append(row);
   }
   openDialog('Trocar refeição', choices.length ? list : element('p', 'Nenhuma substituição mantém o custo dentro do limite atual.'));
@@ -674,6 +709,7 @@ for (const market of markets.slice(1)) {
   };
   $('market-shortcuts').append(button);
 }
+renderExamples();
 if (state.draft) {
   step = restoredStep();
   openWizard();

@@ -24,6 +24,7 @@ jobs:
       - run: |
           mkdir dist
           cp index.html app.js engine.js manifest.json icon.svg frango-acebolado.webp sw.js dist/
+          cp -r fotos dist/
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

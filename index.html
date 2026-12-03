@@ -141,6 +141,74 @@ dialog ul { padding-left: 20px; }
 .nutrition dt { color: var(--muted); font-size: .69rem; overflow-wrap: anywhere; }
 .nutrition dd { margin: 0; font-size: .9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 #recipe-dialog h3 { margin-top: 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.welcome { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 24px; align-items: end; }
+.welcome .intro { gap: 12px; }
+.hero h1 { max-width: 16ch; font-size: clamp(2.5rem, 6vw, 4.7rem); letter-spacing: -.045em; }
+.hero .muted { max-width: 44ch; }
+.hero-eyebrow { color: var(--accent); }
+.market-panel { border-left: 1px solid var(--line); padding-left: 20px; }
+.market-panel h2 { margin-bottom: 8px; }
+.market-panel button { padding-inline: 12px; }
+.welcome-seal { color: var(--accent); font-size: .85rem; }
+.example { margin-top: 4px; padding: 16px 0 0; border-top: 1px solid var(--line); min-width: 0; }
+.example-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; column-gap: 16px; margin-bottom: 10px; }
+.example-heading h2 { margin: 0; font-size: 1.55rem; }
+.example-heading p { font-size: .82rem; }
+.example-dishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.example-dish { min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.example-dish > div { padding: 11px 13px 13px; }
+.example-dish .recipe-photo { aspect-ratio: 16/10; height: auto; margin: 0; }
+.example-dish h3 { font-size: clamp(1rem, 2.4vw, 1.6rem); }
+.dish-price { margin-top: 5px; color: var(--accent); font-weight: 700; font-size: .875rem; }
+.advanced { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding-inline: 14px; }
+.advanced summary { min-height: 46px; display: list-item; padding-block: 10px; cursor: pointer; color: var(--accent); font-weight: 650; }
+.advanced-fields { display: grid; gap: 18px; padding-bottom: 16px; }
+.advanced-fields .caption { margin-bottom: 6px; }
+.preview-total .caption, .preview-meal .caption { display: block; }
+.preview-meal { display: flex; align-items: center; gap: 11px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
+.preview-meal .recipe-photo, .swap-choice .recipe-photo { width: 58px; height: 52px; margin: 0; object-fit: cover; border-radius: 7px; }
+.preview-meal .caption { font-size: .76rem; }
+.week-overview { margin-bottom: 14px; }
+.week-overview h2 { margin-bottom: 8px; font-size: 1.32rem; }
+.days { display: flex; overflow-x: auto; gap: 8px; padding: 3px 3px 10px; margin: 0 -3px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.days .week-day { text-align: left; display: grid; align-content: start; gap: 4px; flex: 1 0 120px; padding: 8px 10px; scroll-snap-align: start; }
+.day-name { text-transform: capitalize; font-weight: 700; font-size: .82rem; }
+.day-dishes { font-size: .82rem; line-height: 1.25; }
+#cards .recipe-photo { aspect-ratio: 16/9; height: auto; }
+.swap-choice { justify-content: start; padding-block: 12px; }
+.swap-choice > div { flex: 1; min-width: 0; }
+.swap-choice > .recipe-photo { flex: 0 0 auto; }
+.swap-choice .muted { font-size: .85rem; }
+.swap-impact { font-weight: 700; font-size: .9rem; }
+.swap-impact.saving { color: var(--accent); }
+@media (max-width: 700px) {
+  .hero { display: contents; }
+  .welcome .example { grid-row: 2; }
+  .hero h1 { max-width: 18ch; }
+  .market-panel { border-left: none; padding-left: 0; grid-row: 3; }
+  .market-panel h2 { font-size: 1.15rem; }
+  .welcome { gap: 16px; }
+  .example-dishes { gap: 6px; }
+  .example-dish { border-radius: 9px; }
+  .example-dish > div { padding: 7px; }
+  .example-dish h3 { font-size: 1rem; }
+  .dish-price { font-size: .73rem; }
+  .quiz { display: contents; }
+  .onboarding { gap: 16px; }
+  .quiz-head { grid-row: 1; }
+  .live-preview { grid-row: 2; }
+  #quiz-form { grid-row: 3; }
+  #fields { margin: 0 0 12px; }
+  progress { margin-bottom: 16px; }
+  .live-preview { padding: 10px 12px; }
+  .live-preview h2 { display: none; }
+  .preview-total { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .preview-meal { margin-top: 7px; padding-top: 7px; }
+  .preview-meal .recipe-photo { width: 42px; height: 36px; }
+  .swap-choice > .recipe-photo { display: none; }
+}
   </style>
 </head>
 <body>
@@ -150,27 +218,35 @@ dialog ul { padding-left: 20px; }
   </header>
   <main>
     <section id="welcome" class="welcome" hidden>
-      <div class="intro">
-        <h1>Planeje as refeições da semana</h1>
-        <p class="muted">Escolha o que vai cozinhar, veja quanto pode gastar e leve a lista pronta para o mercado.</p>
-        <button id="start" class="primary">Criar meu cardápio →</button>
-        <h2>Já sabe onde vai comprar?</h2>
-        <div id="market-shortcuts" class="markets"></div>
+      <div class="hero">
+        <div class="intro">
+          <p class="caption hero-eyebrow">Seu cardápio e sua lista de compras</p>
+          <h1>Resolva a comida da semana.</h1>
+          <p class="muted">Escolha para quem vai cozinhar, planeje a compra e aproveite o que já tem na despensa.</p>
+          <button id="start" class="primary">Montar minha semana →</button>
+          <p class="welcome-seal">Grátis e sem cadastro.</p>
+        </div>
+        <div class="market-panel">
+          <h2>Já sabe onde vai comprar?</h2>
+          <div id="market-shortcuts" class="markets"></div>
+        </div>
       </div>
-      <aside class="notebook example" aria-labelledby="example-title">
-        <img class="example-photo" src="frango-acebolado.webp" width="760" height="507" alt="Frango acebolado, arroz e feijão em um prato de cerâmica">
-        <h2 id="example-title">Exemplo de cardápio</h2>
-        <div class="preview-row"><span>Dia 1</span><strong>Frango acebolado</strong></div>
-        <div class="preview-row"><span>Dia 2</span><strong>Macarrão ao tomate</strong></div>
-        <div class="preview-row"><span>Dia 3</span><strong>Ensopado de lentilha</strong></div>
-      </aside>
+      <section class="example" aria-labelledby="example-title">
+        <div class="example-heading">
+          <h2 id="example-title">Ideias para a sua semana</h2>
+          <p class="muted">Estimativas de ingredientes por porção.</p>
+        </div>
+        <div id="example-dishes" class="example-dishes"></div>
+      </section>
     </section>
     <section id="onboarding" class="onboarding" aria-label="Planejamento da semana" hidden>
       <div class="quiz">
+        <div class="quiz-head">
         <div class="progress-label"><span id="step-label"></span><span id="step-count"></span></div>
-        <progress id="progress" max="7" value="1" aria-label="Progresso do planejamento"></progress>
+        <progress id="progress" max="3" value="1" aria-label="Progresso do planejamento"></progress>
         <h1 id="question" tabindex="-1"></h1>
         <p id="hint" class="muted"></p>
+        </div>
         <form id="quiz-form">
           <div id="fields"></div>
           <p id="generation-status" role="status" class="muted" hidden></p>
@@ -181,10 +257,10 @@ dialog ul { padding-left: 20px; }
           </div>
         </form>
       </div>
-      <aside class="notebook" aria-labelledby="preview-title">
-        <span class="caption">Caderno da semana</span>
-        <h2 id="preview-title">Seu plano, à medida que você escolhe</h2>
+      <aside class="notebook live-preview" aria-label="Prévia do cardápio">
+        <h2>Seu plano tomando forma</h2>
         <div id="preview"></div>
+        <p id="preview-update" class="sr-only" role="status"></p>
       </aside>
     </section>
     <div id="dashboard" hidden>
@@ -199,7 +275,10 @@ dialog ul { padding-left: 20px; }
         </div>
         <div id="summary"></div>
         <button id="shopping-shortcut" class="quiet">Abrir lista de compras</button>
-        <nav id="days" class="days" aria-label="Dias do cardápio"></nav>
+        <div class="week-overview">
+          <h2>O que você vai cozinhar</h2>
+          <nav id="days" class="days" aria-label="Dias do cardápio"></nav>
+        </div>
         <div id="cards" class="recipes"></div>
       </section>
       <section id="shop" hidden>
