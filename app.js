@@ -209,6 +209,7 @@ function updatePreview() {
   const pins = !nextWeek && state.config?.meals === draft.meals ? state.plan?.pins : {};
   const plan = generate({...draft, people, pins}, state.stock, prices);
   const preview = element('div');
+  let announcement = 'Nenhuma receita compatível.';
   if (plan) {
     const total = cost(plan.ids, people, state.stock, prices);
     const head = element('div', undefined, 'preview-total');
@@ -217,6 +218,7 @@ function updatePreview() {
     const limit = Math.round(draft.budget * 100);
     if (total > limit) preview.append(element('p', money(total - limit) + ' acima do limite', 'warning'));
     const recipe = recipes[plan.ids[0]];
+    announcement = 'Compra estimada: ' + money(total) + '. Primeiro prato: ' + recipe.name + '.';
     const sample = element('div', undefined, 'preview-meal');
     const body = element('div');
     body.append(element('span', 'Um prato da sua semana', 'caption'), element('strong', recipe.name));
@@ -226,7 +228,6 @@ function updatePreview() {
     preview.append(element('p', 'Nenhuma receita combina com essas escolhas.', 'warning'));
   }
   $('preview').replaceChildren(preview);
-  const announcement = plan ? 'Compra estimada: ' + money(cost(plan.ids, people, state.stock, prices)) + '. Primeiro prato: ' + recipes[plan.ids[0]].name + '.' : 'Nenhuma receita compatível.';
   if ($('preview-update').textContent !== announcement) $('preview-update').textContent = announcement;
 }
 function queuePreview() {
@@ -366,10 +367,13 @@ $('resume').onclick = () => showDashboard();
 const shoppingRows = () => calculate(state.plan.ids, servings(state.config), state.stock, pricesFor(state.config)).filter(row => row.packs);
 const sum = rows => rows.reduce((total, row) => total + row.cents, 0);
 
-const foodPhotos = {
-  0: 'frango-acebolado', 1: 'omelete-legumes', 2: 'carne-batatas',
-  5: 'frango-cremoso', 14: 'ensopado-lentilha', 16: 'macarrao-bolonhesa'
-};
+const foodPhotos = [
+  'frango-acebolado', 'omelete-legumes', 'carne-batatas', 'macarrao-tomate',
+  'lentilha-arroz', 'frango-cremoso', 'sardinha-batatas', 'abobrinha-recheada',
+  'feijao-ovos', 'frango-mandioca', 'macarrao-sardinha', 'repolho-carne',
+  'batata-gratinada', 'arroz-frango-cenoura', 'ensopado-lentilha', 'ovos-molho',
+  'macarrao-bolonhesa', 'frango-repolho', 'arroz-legumes-ovo', 'escondidinho-mandioca'
+];
 function recipePhoto(recipe, eager = false) {
   if (!foodPhotos[recipe.id]) return [];
   const img = element('img', undefined, 'recipe-photo');
